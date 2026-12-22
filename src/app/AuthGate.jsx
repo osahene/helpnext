@@ -36,6 +36,8 @@ const PUBLIC_ROUTES = [
   "/legal/privacy",
   "/legal/support",
   "/legal/terms",
+  // Pro: the apps open it with a signed link, without a web session.
+  "/pro",
   "/verifyEmerg",
 ];
 

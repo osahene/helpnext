@@ -34,6 +34,11 @@ const secondary = {
 const errorOf = (err, fallback = "Something went wrong. Try again.") =>
   err?.response?.data?.error || fallback;
 
+// Free plan, free tries used up (402, account/plans.py): the Pro page.
+const openProIfNeeded = (err) => {
+  if (err?.response?.status === 402) window.location.assign("/pro");
+};
+
 const DURATIONS = [15, 30, 45, 60, 90, 120];
 
 // Three wrong PINs lock PIN entry for an hour (safety.verify_pin).
@@ -325,6 +330,7 @@ function StartJourney({ onStarted }) {
       toast.success("Journey started. Safe travels.");
     } catch (err) {
       toast.error(errorOf(err));
+      openProIfNeeded(err);
     } finally {
       setStarting(false);
     }
@@ -587,6 +593,7 @@ function DailyCheckIn() {
       setTime(checkBy);
     } catch (err) {
       toast.error(errorOf(err));
+      openProIfNeeded(err);
     } finally {
       setBusy(false);
     }

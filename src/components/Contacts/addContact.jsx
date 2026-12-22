@@ -123,6 +123,19 @@ export default function AddContacts() {
           payload.errors.forEach((errObj) => {
             toast.error(errObj.error || "Validation error occurred.", { duration: 6000 });
           });
+        } else if (payload?.upgrade) {
+          // The Free plan's 2-contact limit (account/plans.py): offer Pro.
+          toast.error(
+            (t) => (
+              <span>
+                {payload.error}{" "}
+                <a href="/pro" onClick={() => toast.dismiss(t.id)} style={{ fontWeight: 700, textDecoration: "underline" }}>
+                  Unlock Pro
+                </a>
+              </span>
+            ),
+            { duration: 8000 },
+          );
         } else if (payload?.error) {
           // Handle standalone server messages (e.g. subscription limits)
           toast.error(payload.error, { duration: 5000 });

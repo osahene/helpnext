@@ -98,6 +98,14 @@ const apiService = {
   saveDailyCheckIn: (data) => $axios.put("/account/safety/check-in/", data),
   confirmDailyCheckIn: (data) => $axios.post("/account/safety/check-in/confirm/", data),
   skipDailyCheckIn: (undo = false) => $axios.post("/account/safety/check-in/skip/", { undo }),
+  // Plans (EmergencySystem/account/plans.py). The app opens /pro?t=<token>
+  // (a 30-minute signed link) for people not signed in here; `t` stands in
+  // for the session on these calls.
+  getPlan: (t) => $axios.get("/account/plan/", { params: { platform: "web", t: t || undefined } }),
+  getPrices: (code) => $axios.get("/account/billing/prices/", { params: { code: code || undefined } }),
+  startCheckout: ({ period, code, t, platform = "web" }) =>
+    $axios.post("/account/billing/checkout/", { period, code: code || undefined, t: t || undefined, platform }),
+  verifyPayment: (reference) => $axios.get("/account/billing/verify/", { params: { reference } }),
 };
 
 export default apiService;
