@@ -7,10 +7,10 @@ import { useSelector } from "react-redux";
 import apiService from "@/utils/axios";
 
 // Help OO Help Pro, paid through Paystack (EmergencySystem/account/plans.py).
-// Reached three ways: signed in on the website; from the apps' "Unlock Pro"
-// button, which opens /pro?t=<30-minute signed link> so nobody has to sign
-// in again in the browser; or from a 402 ("part of Pro") on Safety
-// Companion. Paystack sends the user back to /pro/done.
+// The only place Pro is sold: the store apps may not sell it or point here
+// (settings.PRO_LINK_PLATFORMS is empty), so users come from SMS reminders,
+// social media and the website. /pro?t=<signed link> still works for old
+// links. Paystack sends the user back to /pro/done.
 
 const GOLD = "#B8860B";
 const card = {
@@ -34,11 +34,62 @@ export const cedis = (pesewas) => {
 export const dateOf = (iso) =>
   iso ? new Date(iso).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "";
 
-const FEATURES = [
-  ["Up to 5 emergency contacts", "Free has room for 2. With Pro, every contact you add is alerted."],
-  ["Start a journey, any time", "If you don’t arrive in time, your contacts get where you were going."],
-  ["Daily check-in", "Tap “I’m fine” once a day. Miss it, and your contacts check on you."],
-];
+// Prices, student prices and each plan's benefits are set in the admin
+// portal (PlanSettings) and read from /account/billing/prices/.
+export function PlanCompare({ plans }) {
+  if (!plans) return null;
+  const price = (period, student) =>
+    (plans.all_prices || plans.prices || []).find((p) => p.period === period && p.student === student);
+  const column = (title, badge, lines, footer, gold) => (
+    <div style={{
+      flex: "1 1 220px", border: `1px solid ${gold ? GOLD : "var(--hoh-line-eee3f7)"}`, borderRadius: "16px",
+      padding: "16px", background: "var(--hoh-bg-ffffff)",
+    }}>
+      <div style={{ fontWeight: 800, fontSize: "17px" }}>{title}</div>
+      <span style={{
+        display: "inline-block", margin: "6px 0 10px", padding: "2px 10px", borderRadius: "999px", fontSize: "12px",
+        fontWeight: 700, background: gold ? GOLD : "var(--hoh-bg-fafafa)", color: gold ? "#fff" : "inherit",
+      }}>{badge}</span>
+      {lines.map((line) => (
+        <div key={line} style={{ display: "flex", gap: "8px", marginBottom: "6px", fontSize: "14px" }}>
+          <span style={{ color: GOLD, fontWeight: 800 }}>✓</span><span>{line}</span>
+        </div>
+      ))}
+      <div style={{ ...hint, borderTop: "1px solid var(--hoh-line-eee3f7)", marginTop: "10px", paddingTop: "8px", fontWeight: 700 }}>
+        {footer}
+      </div>
+    </div>
+  );
+  const month = price("month", false), year = price("year", false);
+  const sMonth = price("month", true), sYear = price("year", true);
+  return (
+    <div style={card}>
+      <h2 style={{ fontSize: "20px", fontWeight: 800, marginBottom: "12px" }}>Free and Pro</h2>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
+        {column("Free", "FREE", plans.free_benefits || [], "GH₵0 — for good")}
+        {column("Pro", "PRO", plans.pro_benefits || [],
+          month && year ? `${cedis(month.amount)} a month or ${cedis(year.amount)} a year` : "", true)}
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", marginTop: "12px" }}>
+        {sMonth && sYear && (
+          <div style={{ flex: "1 1 220px", borderRadius: "14px", padding: "12px 14px", background: "#0f1b3e", color: "#fff" }}>
+            <div style={{ fontWeight: 800, fontSize: "13px", letterSpacing: "0.5px" }}>STUDENTS</div>
+            <div style={{ fontWeight: 800, fontSize: "18px" }}>{cedis(sMonth.amount)} / month</div>
+            <div style={{ fontSize: "13px", opacity: 0.85 }}>or {cedis(sYear.amount)} / year, with a student code</div>
+          </div>
+        )}
+        {month && year && (
+          <div style={{ flex: "1 1 220px", borderRadius: "14px", padding: "12px 14px", background: "#0f1b3e", color: "#fff" }}>
+            <div style={{ fontWeight: 800, fontSize: "13px", letterSpacing: "0.5px" }}>EVERYONE ELSE</div>
+            <div style={{ fontWeight: 800, fontSize: "18px" }}>{cedis(month.amount)} / month</div>
+            <div style={{ fontSize: "13px", opacity: 0.85 }}>or {cedis(year.amount)} / year</div>
+          </div>
+        )}
+      </div>
+      {plans.student_note && <p style={{ ...hint, marginTop: "10px", fontSize: "13px" }}>{plans.student_note}</p>}
+    </div>
+  );
+}
 
 export default function ProPage() {
   const params = useSearchParams();
@@ -53,6 +104,7 @@ export default function ProPage() {
   const [codeError, setCodeError] = useState("");
   const [busy, setBusy] = useState(false);
   const [payError, setPayError] = useState("");
+  const [plans, setPlans] = useState(null);
 
   const signedIn = isAuthenticated || Boolean(linkToken);
 
@@ -65,7 +117,7 @@ export default function ProPage() {
     } catch (err) {
       setLoadError(
         err?.response?.status === 401
-          ? "This link has expired. Go back to the app and tap Unlock Pro again, or sign in here."
+          ? "This link has expired. Sign in here to continue."
           : errorOf(err, "Could not load your plan. Refresh to try again."),
       );
     }
@@ -74,6 +126,10 @@ export default function ProPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    apiService.getPrices("").then((res) => setPlans(res.data)).catch(() => {});
+  }, []);
 
   const applyCode = async () => {
     setCodeError("");
@@ -104,11 +160,12 @@ export default function ProPage() {
   if (!signedIn) {
     return (
       <Shell>
+        <PlanCompare plans={plans} />
         <div style={card}>
           <h2 style={{ fontSize: "20px", fontWeight: 800, marginBottom: "8px" }}>Sign in to unlock Pro</h2>
           <p style={hint}>
-            Pro is added to your Help OO Help account, so sign in first. In the app, you can also
-            tap <b>Unlock Pro</b> in the menu to come here already signed in.
+            Pro is added to your Help OO Help account, so sign in with the same phone number or
+            email you use in the app. Once you’ve paid, Pro shows in the app straight away.
           </p>
           <Link href="/auth/login?redirect=/pro" style={{ ...payButton(false), display: "block", textAlign: "center", marginTop: "16px" }}>
             Sign in
@@ -148,12 +205,7 @@ export default function ProPage() {
             <h2 style={{ fontSize: "22px", fontWeight: 800, marginBottom: "12px" }}>
               {plan.is_pro ? "Renew Pro" : "Unlock Pro"}
             </h2>
-            {FEATURES.map(([title, body]) => (
-              <div key={title} style={{ marginBottom: "10px" }}>
-                <div style={{ fontWeight: 700 }}>✓ {title}</div>
-                <div style={hint}>{body}</div>
-              </div>
-            ))}
+            <p style={hint}>Everything in Free, plus Safety Companion — see what’s included below.</p>
             {!plan.is_pro && (
               <p style={{ ...hint, marginTop: "8px" }}>
                 On Free you have {plan.free_journeys_left} journey(s) and {plan.free_checkin_days_left} day(s)
@@ -161,6 +213,8 @@ export default function ProPage() {
               </p>
             )}
           </div>
+
+          <PlanCompare plans={plans} />
 
           <div style={card}>
             <div style={{ display: "flex", gap: "10px", marginBottom: "16px" }}>
@@ -197,9 +251,17 @@ export default function ProPage() {
               </button>
             </div>
             {codeError && <p style={{ color: "#B71C1C", fontSize: "13px", marginTop: "6px" }}>{codeError}</p>}
-            {studentPrices && (
+            {studentPrices ? (
               <p style={{ color: "#1A9E5C", fontSize: "13px", marginTop: "6px" }}>Student price applied.</p>
-            )}
+            ) : (() => {
+              const sm = (plans?.all_prices || []).find((p) => p.student && p.period === "month");
+              const sy = (plans?.all_prices || []).find((p) => p.student && p.period === "year");
+              return sm && sy ? (
+                <p style={{ ...hint, fontSize: "13px", marginTop: "6px" }}>
+                  Students pay {cedis(sm.amount)} a month or {cedis(sy.amount)} a year with a code.
+                </p>
+              ) : null;
+            })()}
 
             <button type="button" disabled={busy || !chosen} onClick={pay} style={{ ...payButton(busy), marginTop: "18px" }}>
               {busy ? "Opening Paystack…" : `Pay ${chosen ? cedis(chosen.amount) : ""} with Paystack`}
