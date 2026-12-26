@@ -150,7 +150,12 @@ export default function ProPage() {
       const res = await apiService.startCheckout({
         period, code: studentPrices ? code.trim() : "", t: linkToken, platform: "web",
       });
-      window.location.href = res.data.authorization_url;
+      // Only ever leave for Paystack's own checkout page.
+      const url = new URL(res.data.authorization_url);
+      if (url.protocol !== "https:" || !/(^|\.)paystack\.(com|co)$/.test(url.hostname)) {
+        throw new Error("Unexpected payment page.");
+      }
+      window.location.href = url.toString();
     } catch (err) {
       setPayError(errorOf(err, "Could not start the payment. Try again."));
       setBusy(false);

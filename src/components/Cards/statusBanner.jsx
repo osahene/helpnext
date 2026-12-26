@@ -24,6 +24,33 @@ const ACCENT = {
   complete: "#1A9E5C",
 };
 
+/* Banner background at 0, ½ and 1 readiness (accepted ÷ plan limit):
+   [top-left, bottom-right]. Red with nobody yet, amber halfway, green when
+   the circle is complete. Deep tones so white text reads at every step.
+   Same colours as the app (helpflutter status_banner.dart). */
+const GRADE = [
+  ["#3D0000", "#6B0F0F"],
+  ["#4A2600", "#8A4B00"],
+  ["#003D1F", "#0F6B3A"],
+];
+
+const hexToRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, t) => {
+  const [x, y] = [hexToRgb(a), hexToRgb(b)];
+  return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(", ")})`;
+};
+
+/* The two gradient colours for a readiness of 0–1. */
+export function bannerGradient(readiness) {
+  const r = Math.min(Math.max(readiness || 0, 0), 1) * (GRADE.length - 1);
+  const i = Math.min(Math.floor(r), GRADE.length - 2);
+  const t = r - i;
+  return [mix(GRADE[i][0], GRADE[i + 1][0], t), mix(GRADE[i][1], GRADE[i + 1][1], t)];
+}
+
+const readinessOf = (approved, maxContacts) =>
+  maxContacts > 0 ? Math.min(approved / maxContacts, 1) : 0;
+
 /* ── Pure state derivation — exported so it's easy to unit test ─────────── */
 export function deriveBannerState({
   isAuthenticated,
@@ -100,6 +127,7 @@ export function deriveBannerState({
       cta: { label: "Review contacts", href: ROUTES.contacts },
       showMeter: true,
       counts: { approved, pending, declined, total, maxContacts },
+      readiness: readinessOf(approved, maxContacts),
     };
   }
 
@@ -116,6 +144,7 @@ export function deriveBannerState({
       cta: { label: "Add someone else", href: ROUTES.addContact },
       showMeter: true,
       counts: { approved, pending, declined, total, maxContacts },
+      readiness: readinessOf(approved, maxContacts),
     };
   }
 
@@ -133,6 +162,7 @@ export function deriveBannerState({
       cta: { label: "Add another contact", href: ROUTES.addContact },
       showMeter: true,
       counts: { approved, pending, declined, total, maxContacts },
+      readiness: readinessOf(approved, maxContacts),
     };
   }
 
@@ -145,32 +175,41 @@ export function deriveBannerState({
     cta: { label: "Manage contacts", href: ROUTES.contacts },
     showMeter: true,
     counts: { approved, pending, declined, total, maxContacts },
+    readiness: 1,
   };
 }
 
 /* ── Readiness meter: one segment per available slot ────────────────────── */
-function ReadinessMeter({ counts, accent }) {
+/* Black segments on a light pill, so the bar stands out on every shade. */
+function ReadinessMeter({ counts }) {
   const { approved, pending, maxContacts } = counts;
   const slots = Math.max(maxContacts, approved + pending);
 
   return (
     <div
-      style={{ display: "flex", gap: "4px", marginTop: "16px" }}
+      style={{
+        display: "flex",
+        gap: "3px",
+        marginTop: "16px",
+        padding: "3px",
+        borderRadius: "999px",
+        background: "rgba(255,255,255,0.9)",
+      }}
       role="img"
       aria-label={`${approved} of ${maxContacts} contacts accepted, ${pending} awaiting a reply`}
     >
       {Array.from({ length: slots }).map((_, i) => {
-        let background = "rgba(255,255,255,0.12)";
-        if (i < approved) background = accent;
-        else if (i < approved + pending)
-          background = "repeating-linear-gradient(90deg, rgba(255,255,255,0.38) 0 4px, transparent 4px 8px)";
+        let background = "rgba(0,0,0,0.08)"; // free slot
+        if (i < approved) background = "rgba(0,0,0,0.87)"; // accepted
+        else if (i < approved + pending) // waiting
+          background = "repeating-linear-gradient(90deg, rgba(0,0,0,0.38) 0 4px, rgba(0,0,0,0.12) 4px 8px)";
 
         return (
           <span
             key={i}
             style={{
               flex: 1,
-              height: "4px",
+              height: "6px",
               borderRadius: "999px",
               background,
               transition: "background 0.3s ease",
@@ -207,14 +246,20 @@ export default function StatusBanner() {
     [isAuthenticated, contacts, loadData, maxContacts]
   );
 
+  const [from, to] = bannerGradient(state.readiness);
+
   return (
     <div className="px-5 pt-6 pb-2">
       <div
+        className="hoh-banner"
         style={{
-          background: "linear-gradient(135deg, #3D0000, #6B0F0F)",
+          // Colours fade over as contacts accept (see .hoh-banner below).
+          "--hoh-banner-from": from,
+          "--hoh-banner-to": to,
+          background: "linear-gradient(135deg, var(--hoh-banner-from), var(--hoh-banner-to))",
           borderRadius: "22px",
           padding: "20px",
-          boxShadow: "0 8px 32px rgba(204,34,34,0.25)",
+          boxShadow: `0 8px 32px color-mix(in srgb, ${to} 40%, transparent)`,
           position: "relative",
           overflow: "hidden",
         }}
@@ -280,20 +325,21 @@ export default function StatusBanner() {
                 width: "52px",
                 height: "52px",
                 borderRadius: "50%",
-                background: `${state.accent}26`,
-                border: `1.5px solid ${state.accent}80`,
+                // White on the graded background: readable at every colour.
+                background: "rgba(255,255,255,0.16)",
+                border: "1.5px solid rgba(255,255,255,0.45)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
                 flexShrink: 0,
-                boxShadow: `0 0 0 6px ${state.accent}12`,
+                boxShadow: "0 0 0 6px rgba(255,255,255,0.06)",
               }}
             >
               <span
                 className={`material-symbols-rounded${
                   state.spin ? " hoh-spin" : ""
                 }`}
-                style={{ color: state.accent, fontSize: "26px", lineHeight: 1 }}
+                style={{ color: "#fff", fontSize: "26px", lineHeight: 1 }}
                 aria-hidden="true"
               >
                 {state.icon}
@@ -302,7 +348,7 @@ export default function StatusBanner() {
           </div>
 
           {state.showMeter && state.counts && (
-            <ReadinessMeter counts={state.counts} accent={state.accent} />
+            <ReadinessMeter counts={state.counts} />
           )}
 
           {state.cta && (
@@ -316,8 +362,9 @@ export default function StatusBanner() {
                 gap: "6px",
                 padding: "9px 16px",
                 borderRadius: "999px",
-                background: state.accent,
-                color: "#fff",
+                // White pill, text in the banner's own colour.
+                background: "#fff",
+                color: to,
                 fontSize: "13px",
                 fontWeight: 700,
                 textDecoration: "none",
@@ -337,6 +384,16 @@ export default function StatusBanner() {
       </div>
 
       <style jsx global>{`
+        @property --hoh-banner-from {
+          syntax: "<color>";
+          inherits: false;
+          initial-value: #3d0000;
+        }
+        @property --hoh-banner-to {
+          syntax: "<color>";
+          inherits: false;
+          initial-value: #6b0f0f;
+        }
         .hoh-banner-cta:focus-visible {
           outline: 2px solid var(--hoh-line-ffffff);
           outline-offset: 3px;
@@ -345,6 +402,9 @@ export default function StatusBanner() {
           transform: scale(0.97);
         }
         @media (prefers-reduced-motion: no-preference) {
+          .hoh-banner {
+            transition: --hoh-banner-from 0.6s ease, --hoh-banner-to 0.6s ease, box-shadow 0.6s ease;
+          }
           .hoh-banner-body {
             animation: hohBannerIn 0.35s ease both;
           }
