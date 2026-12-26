@@ -8,7 +8,7 @@ import apiService from "@/utils/axios";
 // every deadline (EmergencySystem/account/safety.py): if the user doesn't
 // confirm arrival, their Safety Companion contacts are alerted whether or
 // not this tab is still open. What the web can't do — keep sharing
-// location with the tab closed, record evidence after the duress PIN, the
+// location with the tab closed, recordings (Pro, opt-in), the
 // panic button — lives in the mobile app.
 
 const ACCENT = "#7B22CE";
@@ -33,6 +33,55 @@ const secondary = {
 
 const errorOf = (err, fallback = "Something went wrong. Try again.") =>
   err?.response?.data?.error || fallback;
+
+// Free plan (account/plans.py): free journeys and check-in days to try,
+// then Safety Companion is part of Pro — like the app's lock. The website
+// may link straight to /pro (the apps can't: store rules).
+const GOLD = "#B8860B";
+const isLocked = (plan) =>
+  Boolean(plan && !plan.is_pro && plan.free_journeys_left <= 0 && plan.free_checkin_days_left <= 0);
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+function PlanBanner({ plan }) {
+  if (!plan || plan.is_pro) return null;
+  const locked = isLocked(plan);
+  return (
+    <div style={{
+      ...card, display: "flex", gap: "12px", alignItems: "center",
+      background: "#FFF8E6", border: `1px solid ${GOLD}55`,
+    }}>
+      <span style={{ fontSize: "22px" }} aria-hidden>{locked ? "🔒" : "⭐"}</span>
+      <div style={{ flex: 1 }}>
+        <div style={{ fontWeight: 800, color: "#0F1B3E" }}>
+          {locked ? "Safety Companion is part of Pro" : "You're on the Free plan"}
+        </div>
+        <div style={hint}>
+          {locked
+            ? "Your free tries are used up. Unlock Pro to start journeys and use daily check-in."
+            : `${plural(plan.free_journeys_left, "journey")} and ${plural(plan.free_checkin_days_left, "day")} of daily check-in left to try.`}
+        </div>
+      </div>
+      <a href="/pro" style={{
+        padding: "10px 14px", borderRadius: "12px", background: GOLD, color: "#fff",
+        fontWeight: 700, fontSize: "14px", whiteSpace: "nowrap", textDecoration: "none",
+      }}>
+        Unlock Pro
+      </a>
+    </div>
+  );
+}
+
+function LockedFeature({ title, body }) {
+  return (
+    <div style={{ ...card, opacity: 0.85 }}>
+      <p style={{ fontWeight: 800, fontSize: "16px", marginBottom: "6px" }}>🔒 {title}</p>
+      <p style={{ ...hint, marginBottom: "12px" }}>{body}</p>
+      <a href="/pro" style={{ ...primary(GOLD), display: "block", textAlign: "center", textDecoration: "none" }}>
+        Unlock Pro
+      </a>
+    </div>
+  );
+}
 
 // Free plan, free tries used up (402, account/plans.py): the Pro page.
 const openProIfNeeded = (err) => {
@@ -89,6 +138,7 @@ export default function SafetyCompanionPage() {
   const [session, setSession] = useState(null);
   const [hasPin, setHasPin] = useState(false);
   const [hasContacts, setHasContacts] = useState(true);
+  const [plan, setPlan] = useState(null);
   const [pinPrompt, setPinPrompt] = useState(null); // { title, onPin }
   const [pinStatus, setPinStatus] = useState({ attemptsLeft: MAX_PIN_TRIES, lockedUntil: null });
   const notePinStatus = (data) => {
@@ -97,6 +147,7 @@ export default function SafetyCompanionPage() {
   };
 
   const load = useCallback(async () => {
+    apiService.getPlan().then((res) => setPlan(res.data)).catch(() => {});
     try {
       const res = await apiService.getSafetySession();
       setSession(res.data.session);
@@ -140,26 +191,40 @@ export default function SafetyCompanionPage() {
           </div>
         )}
 
-        {!hasPin ? (
-          <PinSetup onDone={() => setHasPin(true)} />
-        ) : session ? (
+        <PlanBanner plan={plan} />
+
+        {session ? (
           <ActiveJourney session={session} askPin={askPin} onChange={load} onPinStatus={notePinStatus} />
+        ) : isLocked(plan) ? (
+          <LockedFeature
+            title="Start a journey"
+            body="A trotro, taxi or ride, a visit, or walking home. If you don't arrive in time, your contacts get where you were going."
+          />
+        ) : !hasPin ? (
+          <PinSetup onDone={() => setHasPin(true)} />
         ) : (
-          <StartJourney onStarted={setSession} />
+          <StartJourney onStarted={(s) => { setSession(s); load(); }} />
         )}
 
-        <DailyCheckIn />
+        {isLocked(plan) ? (
+          <LockedFeature
+            title="Daily check-in"
+            body="Tap “I'm fine” once a day. Miss it, and your phone rings first, then your contacts are asked to check on you."
+          />
+        ) : (
+          <DailyCheckIn />
+        )}
 
         <div style={card}>
           <p style={{ fontWeight: 800, fontSize: "16px", marginBottom: "6px" }}>Panic button</p>
           <p style={hint}>
             In the Help OO Help mobile app you can raise a panic alert without opening it: hold
             Volume Down for 5 seconds (Android), or press and hold the app icon and tap
-            &ldquo;Panic alert&rdquo;. It also records evidence if you use your duress PIN.
+            &ldquo;Panic alert&rdquo;. It stays free, and it never records anything.
           </p>
         </div>
 
-        {hasPin && !session && (
+        {hasPin && !session && !isLocked(plan) && (
           <PinSetup compact onPinStatus={notePinStatus}
             onDone={() => toast.success("PINs updated. We've sent a text to your phone number to confirm.")} />
         )}

@@ -9,6 +9,7 @@ const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://helpoohelp.com";
 const routes = [
   "",
   "/emergencylines",
+  "/pro",
   "/legal/privacy",
   "/legal/terms",
   "/legal/delete",
